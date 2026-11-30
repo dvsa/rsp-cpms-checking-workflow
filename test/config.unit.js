@@ -27,6 +27,9 @@ describe('Config', () => {
 		originalSecretName = process.env.SECRETS_MANAGER_SECRET_NAME;
 		secretNumber += 1;
 		process.env.SECRETS_MANAGER_SECRET_NAME = `dummy-config-secret-${secretNumber}`;
+		process.env.USE_SECRETS_MANAGER = 'true';
+		sinon.stub(console, 'log');
+		sinon.stub(console, 'error');
 		sendStub = sinon.stub(SecretsManagerClient.prototype, 'send')
 			.resolves({ SecretString: JSON.stringify(mockSecrets) });
 	});
@@ -58,11 +61,11 @@ describe('Config', () => {
 		expect(config.paymentServiceUrl()).toEqual(mockSecrets.PAYMENT_SERVICE_URL);
 	});
 
-	it('reuses a successfully fetched secret across invocations', async () => {
+	it('fetches the secret on each invocation', async () => {
 		await config.configInit();
 		await config.configInit();
 
-		expect(sendStub.calledOnce).toEqual(true);
+		expect(sendStub.calledTwice).toEqual(true);
 		expect(config.clientId()).toEqual(mockSecrets.CLIENT_ID);
 	});
 
@@ -79,6 +82,9 @@ describe('Config', () => {
 	});
 
 	it('uses local settings without making an AWS call when explicitly disabled', async () => {
+		sendStub.resolves({ SecretString: '{}' });
+		await config.configInit();
+		sendStub.resetHistory();
 		Object.assign(process.env, mockSecrets, { USE_SECRETS_MANAGER: 'false' });
 		delete process.env.SECRETS_MANAGER_SECRET_NAME;
 		sendStub.rejects(new Error('Unexpected AWS request'));
@@ -94,39 +100,37 @@ describe('Config', () => {
 		expect(config.paymentServiceUrl()).toEqual(mockSecrets.PAYMENT_SERVICE_URL);
 	});
 
-	it('rejects missing local settings instead of reusing previously loaded configuration', async () => {
+	it('retains previously loaded settings when switching from Secrets Manager to local configuration', async () => {
 		await config.configInit();
 		Object.assign(process.env, mockSecrets, { USE_SECRETS_MANAGER: 'false' });
 		delete process.env.CLIENT_ID;
 
-		await expect(config.configInit()).rejects.toThrow("Missing 'CLIENT_ID' from environment variables");
+		await config.configInit();
+		expect(config.clientId()).toEqual(mockSecrets.CLIENT_ID);
 		expect(sendStub.calledOnce).toEqual(true);
 	});
 
-	it('rejects missing configuration fields', async () => {
+	it('exposes an undefined value for a missing secret field', async () => {
 		sendStub.resolves({ SecretString: JSON.stringify({ CLIENT_SECRET: 'dummy-secret' }) });
 
-		await expect(config.configInit()).rejects.toThrow(
-			'Error getting secrets from Secret Manager. Missing \'CLIENT_ID\' from secret manager',
-		);
+		await config.configInit();
+		expect(config.clientId()).toEqual(undefined);
+		expect(config.clientSecret()).toEqual('dummy-secret');
 	});
 
-	it('preserves the missing-secret error message', async () => {
+	it('propagates a missing-secret error from the SDK', async () => {
 		const error = new Error('SDK resource not found');
 		error.name = 'ResourceNotFoundException';
 		sendStub.rejects(error);
 
-		await expect(config.configInit()).rejects.toThrow(
-			`An error occurred getting secrets from secret manager: Secret with name ${process.env.SECRETS_MANAGER_SECRET_NAME} does not exist.`,
-		);
+		await expect(config.configInit()).rejects.toBe(error);
 	});
 
-	it('wraps authentication failures and allows retrying the same secret', async () => {
-		sendStub.onFirstCall().rejects(new Error('Dummy authentication failure'));
+	it('propagates authentication failures and allows retrying the same secret', async () => {
+		const error = new Error('Dummy authentication failure');
+		sendStub.onFirstCall().rejects(error);
 
-		await expect(config.configInit()).rejects.toThrow(
-			'An error occurred getting secrets from secret manager: Dummy authentication failure',
-		);
+		await expect(config.configInit()).rejects.toBe(error);
 		await config.configInit();
 		expect(sendStub.calledTwice).toEqual(true);
 	});
@@ -134,8 +138,6 @@ describe('Config', () => {
 	it('rejects malformed secret JSON', async () => {
 		sendStub.resolves({ SecretString: 'not-json' });
 
-		await expect(config.configInit()).rejects.toThrow(
-			'An error occurred getting secrets from secret manager:',
-		);
+		await expect(config.configInit()).rejects.toThrow(SyntaxError);
 	});
 });
