@@ -52,7 +52,7 @@ jobs:
       build-command: npm run build:prod
 
   upload-s3:
-    if: ${{ startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/fix/') || github.ref_name == github.event.repository.default_branch }}
+    if: ${{ startsWith(github.ref, 'refs/heads/feat/') || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/fix/') || github.ref_name == github.event.repository.default_branch }}
     uses: dvsa/.github/.github/workflows/upload-to-s3.yaml@v4.0.1
     needs: [ lint, test, build, build-names ]
     with:
@@ -60,26 +60,11 @@ jobs:
       short-commit: ${{ needs.build-names.outputs.short_sha }}
       artifact: checkForOrphanedPayments.zip
       bucket-key: cpms-checking/checkForOrphanedPayments/${{ needs.build-names.outputs.pretty_branch_name }}.zip
+      optional-tags: lifecycle_subject=${{ startsWith(github.ref, 'refs/heads/feat/') || startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/fix/') }}
     permissions:
       id-token: write
     secrets:
       AWS_ROLE_TO_ASSUME_ARN: ${{ secrets.AWS_ROLE_TO_ASSUME_ARN }}
       AWS_ACCOUNT: ${{ secrets.RSP_AWS_ACCOUNT }}
       AWS_REGION: ${{ secrets.RSP_AWS_REGION }}
-      BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
-
-  update-lambda-code:
-    if: ${{ github.ref_name == github.event.repository.default_branch }}
-    uses: dvsa/.github/.github/workflows/update-lambda-function.yaml@v4.0.1
-    needs: [ build-names, build, upload-s3 ]
-    with:
-      environment: nonprod
-      lambda-function-name: rsp-nonprod-apis-cpms-checking-checkForOrphanedPayments
-      bucket-key: cpms-checking/checkForOrphanedPayments/${{ needs.build-names.outputs.pretty_branch_name }}.zip
-    permissions:
-      id-token: write
-    secrets:
-      AWS_ROLE_TO_ASSUME_ARN: ${{ secrets.AWS_ROLE_TO_ASSUME_ARN }}
-      AWS_ACCOUNT: ${{ secrets.RSP_AWS_ACCOUNT }}
-      AWS_REGION: ${{ secrets.RSP_AWS_REGION }}
-      BUCKET_NAME: ${{ secrets.S3_BUCKET_NAME }}
+      BUCKET_NAME: ${{ secrets.RSP_NONPROD_S3_BUCKET_NAME }}
