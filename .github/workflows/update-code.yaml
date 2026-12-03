@@ -15,7 +15,7 @@ on:
 
 jobs:
   update-lambda-code:
-    uses: dvsa/.github/.github/workflows/update-lambda-function.yaml@v4.0.1
+    uses: dvsa/.github/.github/workflows/update-lambda-function.yaml@v7
     with:
       environment: ${{ github.event.inputs.environment }}
       lambda-function-name: rsp-nonprod-apis-cpms-checking-checkForOrphanedPayments
