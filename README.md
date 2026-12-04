@@ -80,7 +80,9 @@ Unit tests use dummy values and do not call AWS or downstream services:
 - `npm run test:integration` builds the service and invokes its SQS handler
   through a separately started Serverless Offline process. Secrets Manager,
   Payments, CPMS, and Documents are served by synthetic loopback fixtures; no
-  real AWS credentials, private data, or shared writes are used.
+  real AWS credentials, private data, or shared writes are used. The suite
+  builds in an isolated temporary workspace and does not load the root `.env`
+  or affect a running local service.
 
 The integration command writes a self-contained HTML and JSON report to
 `integration-results/`. If a run is forcibly terminated and leaves

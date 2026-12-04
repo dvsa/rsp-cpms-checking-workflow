@@ -2,11 +2,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
+const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '../..');
-const buildDirectory = path.join(root, 'build');
 const reportDirectory = path.join(root, 'integration-results');
 const lockPath = path.join(reportDirectory, 'run.lock');
 const functionName = 'rsp-cpms-checking-dev-checkForOrphanedPayments';
@@ -60,6 +60,7 @@ const state = {
 };
 
 let lockFd;
+let workspace;
 let mockServer;
 let offlineProcess;
 let invocationUrl;
@@ -251,14 +252,24 @@ async function findFreePort() {
 }
 
 function buildService() {
+	workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'rsp-checking-integration-'));
+	for (const name of ['src', 'package.json', 'webpack.config.js', 'serverless.yml', '.babelrc']) {
+		fs.cpSync(path.join(root, name), path.join(workspace, name), { recursive: true });
+	}
+	fs.symlinkSync(path.join(root, 'node_modules'), path.join(workspace, 'node_modules'), 'junction');
 	log('build: compiling the local Lambda bundle');
 	const npmCli = process.env.npm_execpath;
 	const command = npmCli ? process.execPath : 'npm';
 	const args = npmCli ? [npmCli, 'run', 'build'] : ['run', 'build'];
 	const result = spawnSync(command, args, {
-		cwd: root,
+		cwd: workspace,
 		encoding: 'utf8',
-		env: { ...process.env },
+		env: {
+			PATH: process.env.PATH || '',
+			HOME: workspace,
+			USERPROFILE: workspace,
+			TMPDIR: os.tmpdir(),
+		},
 		timeout: 120000,
 	});
 	if (result.error) throw new Error('Local Lambda build could not start');
@@ -275,14 +286,17 @@ async function startOffline() {
 	invocationUrl = `http://127.0.0.1:${lambdaPort}/2015-03-31/functions/${encodeURIComponent(functionName)}/invocations`;
 	const environment = {
 		PATH: process.env.PATH || '',
-		HOME: process.env.HOME || '',
-		TMPDIR: process.env.TMPDIR || '/tmp',
+		HOME: workspace,
+		USERPROFILE: workspace,
+		TMPDIR: os.tmpdir(),
 		AWS_ENDPOINT_URL: `http://127.0.0.1:${mockPort}`,
 		AWS_ACCESS_KEY_ID: 'dummy-local-access-key',
 		AWS_SECRET_ACCESS_KEY: 'dummy-local-secret-key',
 		AWS_SESSION_TOKEN: 'dummy-local-session-token',
 		AWS_EC2_METADATA_DISABLED: 'true',
 		AWS_REGION: 'eu-west-1',
+		REGION: 'eu-west-1',
+		USE_SECRETS_MANAGER: 'true',
 		SECRETS_MANAGER_SECRET_NAME: 'dummy-integration-secret',
 	};
 	offlineProcess = spawn(process.execPath, [
@@ -296,7 +310,7 @@ async function startOffline() {
 		'--lambdaPort',
 		String(lambdaPort),
 	], {
-		cwd: buildDirectory,
+		cwd: workspace,
 		env: environment,
 		stdio: ['ignore', 'ignore', 'ignore'],
 	});
@@ -354,6 +368,8 @@ async function invoke(event) {
 }
 
 function assertServiceCalls(expected) {
+	assert.ok(state.requests.some((request) => request.service === 'secrets-manager'),
+		'The handler must load configuration from the loopback Secrets Manager fixture');
 	const calls = state.requests
 		.filter((request) => request.service !== 'secrets-manager')
 		.map(({ service, method, path: requestPath }) => `${service} ${method} ${requestPath}`);
@@ -653,6 +669,10 @@ async function main() {
 			report.cleanup.details.push('Task-owned Serverless Offline process stopped.');
 			await closeMockServer();
 			report.cleanup.details.push('Loopback mock service stopped.');
+			if (workspace) {
+				fs.rmSync(workspace, { recursive: true, force: true });
+				report.cleanup.details.push('Isolated temporary workspace removed.');
+			}
 			report.cleanup.status = 'passed';
 		} catch (error) {
 			hadFailure = true;
