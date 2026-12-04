@@ -5,9 +5,6 @@ on:
     branches:
       - master
 
-env:
-  COPY_SOURCE: master.zip
-
 jobs:
   release-please:
     runs-on: ubuntu-latest
@@ -18,44 +15,48 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
       release_created: ${{ steps.release.outputs.release_created }}
     steps:
-      - uses: google-github-actions/release-please-action@v3
+      - uses: googleapis/release-please-action@v5
         id: release
         with:
           release-type: node
-          package-name: ${{ github.event.repository.name }}
-  lambdas:
+          include-component-in-tag: false
+  build-release:
     if: ${{ needs.release-please.outputs.release_created }}
     needs: release-please
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.json.outputs.MATRIX }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Read in lambdas names from JSON
-        id: json
-        run: |
-          echo "MATRIX=$(jq -c . < ./lambdas.json)" >> $GITHUB_OUTPUT
+    uses: dvsa/.github/.github/workflows/nodejs-build.yaml@v7
+    with:
+      upload-artifact: true
+      build-command: npm run build:prod
+      node-version: 24.x
+      npm-version: 11.x
   promote:
     runs-on: ubuntu-latest
     if: ${{ needs.release-please.outputs.release_created }}
-    needs: [lambdas, release-please]
+    needs: [build-release, release-please]
     permissions:
       id-token: write
-    strategy:
-      matrix:
-        lambdaName: ${{ fromJSON(needs.lambdas.outputs.matrix).lambdas }}
     steps:
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Download release build
+        uses: actions/download-artifact@v8
         with:
-          role-to-assume: arn:aws:iam::${{ secrets.RSP_AWS_ACCOUNT }}:role/GithubActionsRole
+          name: dist
+          path: release-build
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME_ARN }}
           role-session-name: GithubActionsSession
           aws-region: ${{ secrets.RSP_AWS_REGION }}
-      - name: Upload to S3
-        run: >
-          aws s3api copy-object
-          --tagging-directive REPLACE
-          --tagging promote=YES
-          --copy-source ${{ secrets.RSP_NONPROD_S3_BUCKET_NAME }}/${{ vars.S3_KEY_PATH }}/${{ matrix.lambdaName }}/${{ env.COPY_SOURCE }}
-          --key ${{ vars.S3_KEY_PATH }}/${{ matrix.lambdaName }}/release-${{ needs.release-please.outputs.tag_name }}.zip
-          --bucket ${{ secrets.RSP_NONPROD_S3_BUCKET_NAME }}
+      - name: Upload release archive
+        env:
+          RELEASE_BUCKET: ${{ secrets.RSP_NONPROD_S3_BUCKET_NAME }}
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+          S3_KEY_PATH: ${{ vars.S3_KEY_PATH }}
+        run: |
+          aws s3api put-object \
+            --bucket "$RELEASE_BUCKET" \
+            --key "$S3_KEY_PATH/checkForOrphanedPayments/release-$RELEASE_TAG.zip" \
+            --body release-build/checkForOrphanedPayments.zip \
+            --content-type application/zip \
+            --tagging promote=YES \
+            --no-cli-pager > /dev/null
