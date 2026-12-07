@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.2.1](https://github.com/dvsa/rsp-cpms-checking-workflow/compare/v5.2.0...v5.2.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* revert role to assume for release workflow ([#91](https://github.com/dvsa/rsp-cpms-checking-workflow/issues/91)) ([f42f0ca](https://github.com/dvsa/rsp-cpms-checking-workflow/commit/f42f0ca0929e7a489668f0d442e4fb70333edbc5))
+
 ## [5.2.0](https://github.com/dvsa/rsp-cpms-checking-workflow/compare/v5.1.0...v5.2.0) (2026-12-07)
 
 
