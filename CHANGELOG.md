@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.0](https://github.com/dvsa/rsp-cpms-checking-workflow/compare/v5.0.0...v5.1.0) (2026-12-07)
+
+
+### Features
+
+* upgrade to Node 24 ([d99ef3b](https://github.com/dvsa/rsp-cpms-checking-workflow/commit/d99ef3bea7eb6241ec1b808e1f53c8a65ebacfd5))
+
 ## [4.0.0](https://github.com/dvsa/rsp-cpms-checking-workflow/compare/v4.0.0...v5.0.0) (2024-08-16)
 
 
