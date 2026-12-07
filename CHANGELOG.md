@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.2.0](https://github.com/dvsa/rsp-cpms-checking-workflow/compare/v5.1.0...v5.2.0) (2026-12-07)
+
+
+### Features
+
+* align workflows across rsp and add codeowners ([#88](https://github.com/dvsa/rsp-cpms-checking-workflow/issues/88)) ([3a63f2d](https://github.com/dvsa/rsp-cpms-checking-workflow/commit/3a63f2d3bb1a40471cbf73a7a945fc02913d9d6e))
+
 ## [5.1.0](https://github.com/dvsa/rsp-cpms-checking-workflow/compare/v5.0.0...v5.1.0) (2026-12-07)
 
 
