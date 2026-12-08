@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.2.2](https://github.com/dvsa/rsp-cpms-checking-workflow/compare/v5.2.1...v5.2.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* add pr title check to ensure release please pr are opened ([#93](https://github.com/dvsa/rsp-cpms-checking-workflow/issues/93)) ([ad8febf](https://github.com/dvsa/rsp-cpms-checking-workflow/commit/ad8febf771969f80dd42ecad443f8f266e516d0d))
+
 ## [5.2.1](https://github.com/dvsa/rsp-cpms-checking-workflow/compare/v5.2.0...v5.2.1) (2026-12-07)
 
 
